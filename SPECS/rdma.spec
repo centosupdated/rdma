@@ -5,8 +5,8 @@
 
 Summary: Infiniband/iWARP Kernel Module Initializer
 Name: rdma
-Version: 2.0
-Release: 13%{?dist}
+Version: 7.0_3.13_rc8
+Release: 3%{?dist}
 License: GPLv2+
 Group: System Environment/Base
 Source0: rdma.conf
@@ -15,15 +15,18 @@ Source2: rdma.fixup-mtrr.awk
 Source4: rdma.ifup-ib
 Source5: rdma.ifdown-ib
 Source6: rdma.service
-Source7: rdma.sbin
+Source7: rdma.kernel-init
 Source8: rdma.udev-rules
+Source9: rdma.modules-setup.sh
 BuildRoot: %{_tmppath}/%{name}-%{version}-%{release}-root-%(%{__id_u} -n)
 BuildArch: noarch
-BuildRequires: systemd
-Requires: udev >= 095
-Requires(post): systemd
-Requires(preun): systemd
-Requires(postun): systemd
+BuildRequires: systemd-units
+Requires: udev >= 095, systemd-units, dracut
+Requires(post): systemd-units
+Requires(preun): systemd-units
+Requires(postun): systemd-units
+Conflicts: initscripts <= 9.49.16-1.el7
+%global dracutlibdir %{_prefix}/lib/dracut
 
 %description 
 User space initialization scripts for the kernel InfiniBand/iWARP drivers
@@ -37,19 +40,21 @@ rm -rf %{buildroot}
 install -d %{buildroot}%{_sysconfdir}/%{name}
 install -d %{buildroot}%{_sysconfdir}/udev/rules.d
 install -d %{buildroot}%{_sysconfdir}/sysconfig/network-scripts
-install -d %{buildroot}%{_sbindir}
+install -d %{buildroot}%{_libexecdir}
 install -d %{buildroot}%{_unitdir}
-install -d %{buildroot}/lib/udev/rules.d
+install -d %{buildroot}%{_udevrulesdir}
+install -d %{buildroot}%{dracutlibdir}/modules.d/05rdma
 
 # Stuff to go into the base package
 install -m 0644 %{SOURCE0} %{buildroot}%{_sysconfdir}/%{name}/%{name}.conf
 install -m 0644 %{SOURCE1} %{buildroot}%{_sysconfdir}/udev/rules.d/70-persistent-ipoib.rules
 install -m 0644 %{SOURCE6} %{buildroot}%{_unitdir}/rdma.service
-install -m 0755 %{SOURCE7} %{buildroot}%{_sbindir}/rdma-init-kernel
-install -m 0644 %{SOURCE2} %{buildroot}%{_sbindir}/rdma-fixup-mtrr.awk
+install -m 0755 %{SOURCE7} %{buildroot}%{_libexecdir}/rdma-init-kernel
+install -m 0644 %{SOURCE2} %{buildroot}%{_libexecdir}/rdma-fixup-mtrr.awk
 install -m 0755 %{SOURCE4} %{buildroot}%{_sysconfdir}/sysconfig/network-scripts/ifup-ib
 install -m 0755 %{SOURCE5} %{buildroot}%{_sysconfdir}/sysconfig/network-scripts/ifdown-ib
-install -m 0644 %{SOURCE8} %{buildroot}/lib/udev/rules.d/98-rdma.rules
+install -m 0644 %{SOURCE8} %{buildroot}%{_udevrulesdir}/98-rdma.rules
+install -m 0755 %{SOURCE9} %{buildroot}%{dracutlibdir}/modules.d/05rdma/module-setup.sh
 
 %clean
 rm -rf %{buildroot}
@@ -69,12 +74,62 @@ rm -rf %{buildroot}
 %config(noreplace) %{_sysconfdir}/%{name}/%{name}.conf
 %config(noreplace) %{_sysconfdir}/udev/rules.d/*
 %{_unitdir}/%{name}.service
-%{_sbindir}/rdma-init-kernel
-%{_sbindir}/rdma-fixup-mtrr.awk
+%{_libexecdir}/rdma-init-kernel
+%{_libexecdir}/rdma-fixup-mtrr.awk
 %{_sysconfdir}/sysconfig/network-scripts/*
-/lib/udev/rules.d/*
+%{_udevrulesdir}/*
+%dir %{dracutlibdir}/modules.d/05rdma
+%{dracutlibdir}/modules.d/05rdma/module-setup.sh
 
 %changelog
+* Wed Apr 02 2014 Doug Ledford <dledford@redhat.com> - 7.0_3.13_rc8-3
+- Use is_available_wait from new initscripts so we wait for link to
+  come up.  These keeps high speed devices from failing to start
+  because their link is slow to initialize.
+- Related: bz1078915
+
+* Fri Feb 28 2014 Doug Ledford <dledford@redhat.com> - 7.0_3.13_rc8-2
+- Add a dracut module so the rdma stack can be brought up in
+  by the initramfs
+- Related: bz1064316
+
+* Thu Jan 23 2014 Doug Ledford <dledford@redhat.com> - 7.0_3.13_rc8-1
+- Fix numbering (3.10 versus 3.13)
+- Related: bz1056145
+
+* Wed Jan 22 2014 Doug Ledford <dledford@redhat.com> - 7.0_3.10_rc8-1
+- Update Requires to systemd-units instead of just systemd
+- Reset numbering back to what it is supposed to be, but change the
+  format to mass rebuilds don't cause a problem in the future
+- Related: bz1018658, bz1056145
+
+* Fri Dec 27 2013 Daniel Mach <dmach@redhat.com> - 7.0-4
+- Mass rebuild 2013-12-27
+
+* Tue Nov 26 2013 Doug Ledford <dledford@redhat.com> - 7.0-3.10.3
+- Actually use the udev rules macro to keep rpmdiff happy
+- Related: bz1012796
+
+* Tue Nov 26 2013 Doug Ledford <dledford@redhat.com> - 7.0-3.10.2
+- Add a comment to the udev rules file for IPoIB renaming
+- Move rdma commands to libexecdir.  They aren't intended to be run
+  manually by humans and this avoids the errors about man pages
+  not being present
+- Move udev rules to /usr/lib/udev
+- Resolves: bz1012796
+
+* Tue Nov 26 2013 Doug Ledford <dledford@redhat.com> - 7.0-3.10.1
+- Update numbering scheme.  Version now corresponds to the version of
+  rhel it is built under, release is a dual component number that
+  gives the upstream kernel version of the InfiniBand stack used
+  in our current release (aka, the 3.10 above) followed by our
+  own release number (aka .1).
+- Make rds loading conditional on the rds module existing (it has
+  been disabled in some kernels)
+- Update udev rule script and rdma-kernel-init scripts to offload
+  node description setting to udev, and make it more reliable
+- Resolves: bz1018658
+
 * Thu Aug 08 2013 Doug Ledford <dledford@redhat.com> - 2.0-13
 - Fix bug in ifdown-ib script
 

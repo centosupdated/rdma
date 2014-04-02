@@ -39,7 +39,7 @@ fi
 
 # load the module associated with that device
 # /sbin/modprobe ${REALDEVICE}
-is_available ${REALDEVICE}
+is_available_wait ${REALDEVICE} ${DEVTIMEOUT}
 
 # bail out, if the MAC does not fit
 if [ -n "${HWADDR}" ]; then

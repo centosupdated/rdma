@@ -2,7 +2,7 @@
 
 check() {
 	[ -n "$hostonly" -a -d /sys/class/infiniband_verbs/uverbs0 ] && return 0 || return 255
-	return 255
+	return 0
 }
 
 depends() {
@@ -11,12 +11,18 @@ depends() {
 
 install() {
 	inst /etc/rdma/rdma.conf
+	inst /etc/rdma/mlx4.conf
+	inst /etc/rdma/sriov-vfs
 	inst /usr/libexec/rdma-init-kernel
 	inst /usr/libexec/rdma-fixup-mtrr.awk
-	inst_multiple lspci setpci awk
+	inst /usr/libexec/mlx4-setup.sh
+	inst /usr/libexec/rdma-set-sriov-vf
+	inst /usr/lib/modprobe.d/libmlx4.conf
+	inst_multiple lspci setpci awk sleep
+	inst_multiple -o /etc/modprobe.d/mlx4.conf
 	inst_rules 98-rdma.rules 70-persistent-ipoib.rules
 }
 
 installkernel() {
-	instmods =drivers/infiniband
+	hostonly='' instmods =drivers/infiniband =drivers/net/ethernet/mellanox =drivers/net/ethernet/chelsio =drivers/net/ethernet/cisco =drivers/net/ethernet/emulex
 }

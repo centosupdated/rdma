@@ -5,19 +5,27 @@
 
 Summary: Infiniband/iWARP Kernel Module Initializer
 Name: rdma
-Version: 7.0_3.13_rc8
-Release: 3%{?dist}
+Version: 7.1_3.17
+Release: 5%{?dist}
 License: GPLv2+
 Group: System Environment/Base
 Source0: rdma.conf
-Source1: rdma.udev-ipoib-naming.rules
-Source2: rdma.fixup-mtrr.awk
-Source4: rdma.ifup-ib
-Source5: rdma.ifdown-ib
-Source6: rdma.service
-Source7: rdma.kernel-init
-Source8: rdma.udev-rules
-Source9: rdma.modules-setup.sh
+Source1: rdma.sriov-vfs
+Source2: rdma.mlx4.conf
+Source3: rdma.udev-ipoib-naming.rules
+Source4: rdma.mlx4.user.modprobe
+Source5: rdma.ifup-ib
+Source6: rdma.ifdown-ib
+Source7: rdma.service
+Source8: rdma.modules-setup.sh
+Source9: rdma.udev-rules
+Source10: rdma.mlx4.sys.modprobe
+Source11: rdma.cxgb3.sys.modprobe
+Source12: rdma.cxgb4.sys.modprobe
+Source13: rdma.kernel-init
+Source14: rdma.sriov-init
+Source15: rdma.fixup-mtrr.awk
+Source16: rdma.mlx4-setup.sh
 BuildRoot: %{_tmppath}/%{name}-%{version}-%{release}-root-%(%{__id_u} -n)
 BuildArch: noarch
 BuildRequires: systemd-units
@@ -25,8 +33,9 @@ Requires: udev >= 095, systemd-units, dracut
 Requires(post): systemd-units
 Requires(preun): systemd-units
 Requires(postun): systemd-units
-Conflicts: initscripts <= 9.49.16-1.el7
+Conflicts: initscripts <= 9.49.16-1, libmlx4 <= 1.0.6-2, libcxgb3 <= 1.3.1-6, libcxgb4 <= 1.3.5-1
 %global dracutlibdir %{_prefix}/lib/dracut
+%global sysmodprobedir %{_prefix}/lib/modprobe.d
 
 %description 
 User space initialization scripts for the kernel InfiniBand/iWARP drivers
@@ -38,23 +47,33 @@ User space initialization scripts for the kernel InfiniBand/iWARP drivers
 %install
 rm -rf %{buildroot}
 install -d %{buildroot}%{_sysconfdir}/%{name}
+install -d %{buildroot}%{_sysconfdir}/modprobe.d
 install -d %{buildroot}%{_sysconfdir}/udev/rules.d
 install -d %{buildroot}%{_sysconfdir}/sysconfig/network-scripts
 install -d %{buildroot}%{_libexecdir}
 install -d %{buildroot}%{_unitdir}
 install -d %{buildroot}%{_udevrulesdir}
 install -d %{buildroot}%{dracutlibdir}/modules.d/05rdma
+install -d %{buildroot}%{sysmodprobedir}
 
 # Stuff to go into the base package
 install -m 0644 %{SOURCE0} %{buildroot}%{_sysconfdir}/%{name}/%{name}.conf
-install -m 0644 %{SOURCE1} %{buildroot}%{_sysconfdir}/udev/rules.d/70-persistent-ipoib.rules
-install -m 0644 %{SOURCE6} %{buildroot}%{_unitdir}/rdma.service
-install -m 0755 %{SOURCE7} %{buildroot}%{_libexecdir}/rdma-init-kernel
-install -m 0644 %{SOURCE2} %{buildroot}%{_libexecdir}/rdma-fixup-mtrr.awk
-install -m 0755 %{SOURCE4} %{buildroot}%{_sysconfdir}/sysconfig/network-scripts/ifup-ib
-install -m 0755 %{SOURCE5} %{buildroot}%{_sysconfdir}/sysconfig/network-scripts/ifdown-ib
-install -m 0644 %{SOURCE8} %{buildroot}%{_udevrulesdir}/98-rdma.rules
-install -m 0755 %{SOURCE9} %{buildroot}%{dracutlibdir}/modules.d/05rdma/module-setup.sh
+install -m 0644 %{SOURCE1} %{buildroot}%{_sysconfdir}/%{name}/sriov-vfs
+install -m 0644 %{SOURCE2} %{buildroot}%{_sysconfdir}/%{name}/mlx4.conf
+install -m 0644 %{SOURCE3} %{buildroot}%{_sysconfdir}/udev/rules.d/70-persistent-ipoib.rules
+install -m 0644 %{SOURCE4} %{buildroot}%{_sysconfdir}/modprobe.d/mlx4.conf
+install -m 0755 %{SOURCE5} %{buildroot}%{_sysconfdir}/sysconfig/network-scripts/ifup-ib
+install -m 0755 %{SOURCE6} %{buildroot}%{_sysconfdir}/sysconfig/network-scripts/ifdown-ib
+install -m 0644 %{SOURCE7} %{buildroot}%{_unitdir}/rdma.service
+install -m 0755 %{SOURCE8} %{buildroot}%{dracutlibdir}/modules.d/05rdma/module-setup.sh
+install -m 0644 %{SOURCE9} %{buildroot}%{_udevrulesdir}/98-rdma.rules
+install -m 0644 %{SOURCE10} %{buildroot}%{sysmodprobedir}/libmlx4.conf
+install -m 0644 %{SOURCE11} %{buildroot}%{sysmodprobedir}/cxgb3.conf
+install -m 0644 %{SOURCE12} %{buildroot}%{sysmodprobedir}/cxgb4.conf
+install -m 0755 %{SOURCE13} %{buildroot}%{_libexecdir}/rdma-init-kernel
+install -m 0755 %{SOURCE14} %{buildroot}%{_libexecdir}/rdma-set-sriov-vf
+install -m 0644 %{SOURCE15} %{buildroot}%{_libexecdir}/rdma-fixup-mtrr.awk
+install -m 0755 %{SOURCE16} %{buildroot}%{_libexecdir}/mlx4-setup.sh
 
 %clean
 rm -rf %{buildroot}
@@ -71,17 +90,49 @@ rm -rf %{buildroot}
 %files
 %defattr(-,root,root,-)
 %dir %{_sysconfdir}/%{name}
-%config(noreplace) %{_sysconfdir}/%{name}/%{name}.conf
+%config(noreplace) %{_sysconfdir}/%{name}/*
 %config(noreplace) %{_sysconfdir}/udev/rules.d/*
-%{_unitdir}/%{name}.service
-%{_libexecdir}/rdma-init-kernel
-%{_libexecdir}/rdma-fixup-mtrr.awk
+%config(noreplace) %{_sysconfdir}/modprobe.d/mlx4.conf
 %{_sysconfdir}/sysconfig/network-scripts/*
-%{_udevrulesdir}/*
+%{_unitdir}/%{name}.service
 %dir %{dracutlibdir}/modules.d/05rdma
 %{dracutlibdir}/modules.d/05rdma/module-setup.sh
+%{_udevrulesdir}/*
+%{sysmodprobedir}/libmlx4.conf
+%{sysmodprobedir}/cxgb3.conf
+%{sysmodprobedir}/cxgb4.conf
+%{_libexecdir}/rdma-init-kernel
+%{_libexecdir}/rdma-set-sriov-vf
+%{_libexecdir}/rdma-fixup-mtrr.awk
+%{_libexecdir}/mlx4-setup.sh
 
 %changelog
+* Thu Jan 08 2015 Doug Ledford <dledford@redhat.com> - 7.1_3.17-5
+- Bump and rebuild to eliminate an rpm version compare issue on alternate
+  arches that don't use the .el7 dist tag
+- Related: bz1164618
+
+* Tue Dec 23 2014 Doug Ledford <dledford@redhat.com> - 7.1_3.17-4
+- Move init of all RDMA related kernel modules from various user space
+  driver libraries (libmlx4, libcxgb3, libcxgb4, etc.) to rdma
+  package and make those packages require rdma package.  This excludes
+  libipathverbs since the modprobe files are provided by upstream.
+- Resolves: bz1164618
+
+* Fri Dec 05 2014 Doug Ledford <dledford@redhat.com> - 7.1_3.17-3
+- Fixes for module load problems at startup
+- Resolves: bz1158000
+
+* Wed Nov 26 2014 Doug Ledford <dledford@redhat.com> - 7.1_3.17-2
+- Fixes to the SRIOV setup code
+- Related: bz1094538
+
+* Mon Oct 06 2014 Doug Ledford <dledford@redhat.com> - 7.1_3.17-1
+- Update version to match kernel submission
+- Fix for usnic_verbs instead of enic in udev rules file
+- Add support for setting the GUIDs and MACs of SRIOV vfs
+- Resolves: bz1094538
+
 * Wed Apr 02 2014 Doug Ledford <dledford@redhat.com> - 7.0_3.13_rc8-3
 - Use is_available_wait from new initscripts so we wait for link to
   come up.  These keeps high speed devices from failing to start
